@@ -224,6 +224,7 @@
   header.top{align-items:center; padding-bottom:10px; margin-bottom:10px;}
   .wrap.tv-fit{overflow:hidden;}
   html.tvlock, html.tvlock body{overflow:hidden; height:100%;}
+  html.tvlock body{margin:0; padding:0;}
   h1{font-size:30px;}
   .insight{padding:9px 14px; margin-bottom:12px; font-size:14px;}
   .kpis{gap:12px; margin-bottom:12px;}
@@ -309,7 +310,17 @@
   .s5 .ufbadge{width:32px; height:22px; font-size:12px;}
   .s5 .drivertable tbody tr{transition:background .25s;}
   #brMap .uflab .u{font-size:16px;} #brMap .uflab .v{font-size:15px;}
-  #brMap .ufpath.sel{stroke:var(--accent); stroke-width:3;}
+  #brMap .ufpath{vector-effect:non-scaling-stroke; stroke:#0a0a0a; stroke-width:1.2;}
+  #brMap .ufpath.nodata{fill:#343941 !important; stroke:#59606b; stroke-width:.8;}
+  #brMap .ufpath.sel{stroke:var(--accent); stroke-width:3.5; filter:drop-shadow(0 0 6px rgba(255,120,0,.55));}
+  #brMap .uflab .u{font-size:calc(16px * var(--k,1));} #brMap .uflab .v{font-size:calc(15px * var(--k,1));}
+  #brMap .uflab{paint-order:stroke; stroke:rgba(0,0,0,.55); stroke-width:calc(3px * var(--k,1)); stroke-linejoin:round;}
+  .s5 .mapcard{background:radial-gradient(120% 90% at 50% 45%, #262a31 0%, #171a1f 60%, var(--surface) 100%);}
+  .s5 .legend{align-items:center;} .s5 .mapcredit{margin-left:auto; font-size:11px; color:var(--ink-muted);}
+  .tv-fit .s5 .tfill{overflow:hidden;}
+  .s5 .mapbox{overflow:hidden; border-radius:8px;} #brMap{overflow:hidden !important;}
+  .wrap.tv-fit{box-sizing:border-box;}
+  .tv-fit .s5 .drivertable td{padding:2px 10px;}
   .chartbox{width:100%; height:260px; position:relative;}
   .card.col{display:flex; flex-direction:column; min-height:0;}
   .tv-fit .slide.active{display:flex; flex-direction:column; flex:1; min-height:0;}
@@ -420,7 +431,7 @@
   <section class="slide s5">
     <div class="slidetitle"><h2>OTD por estado</h2><span id="mapSub">Cada estado pela meta de 98%</span></div>
     <div class="tvgrid-5 fillrow">
-      <div class="card col">
+      <div class="card col mapcard">
         <h2>Mapa do Brasil</h2>
         <div class="cardsub">Estado da loja: pela rota (Carraro) e pelo nome da loja (Trombeli)</div>
         <div class="mapbox"><svg id="brMap" viewBox="0 0 613 639" preserveAspectRatio="xMidYMid meet"></svg></div>
@@ -429,6 +440,7 @@
           <span class="li"><span class="sw" style="background:var(--warn)"></span>95% a 98%</span>
           <span class="li"><span class="sw" style="background:var(--late)"></span>abaixo de 95%</span>
           <span class="li"><span class="sw" style="background:transparent; border:2px solid var(--accent)"></span>estado em destaque</span>
+          <span class="li mapcredit">Mapa: svg-maps/brazil, CC BY 4.0</span>
         </div>
       </div>
       <div class="s5right">
@@ -447,7 +459,6 @@
         <div class="card col s5table">
           <h2>Ranking por estado</h2>
           <div class="tfill"><table class="drivertable"><thead><tr><th>Estado</th><th class="num">Entregas</th><th class="num">Atrasos</th><th class="num">% OTD</th></tr></thead><tbody id="ufTableBody"></tbody></table></div>
-          <div class="cardsub" style="margin:6px 0 0;">Mapa: svg-maps/brazil, licença CC BY 4.0</div>
         </div>
       </div>
     </div>
@@ -459,7 +470,7 @@
     <div id="slideCount"></div>
   </div>
 
-<footer style="margin:28px 0 0;padding-top:14px;border-top:1px solid rgba(128,128,128,.25);text-align:center;font-size:11.5px;line-height:1.6;color:#6b7686">Website created by <b>Marra, Hugo</b> &middot; Supply Chain &middot; CD Paulínia &middot; AutoZone Brasil</footer>
+<footer style="flex:none;margin:12px 0 0;padding-top:10px;border-top:1px solid rgba(128,128,128,.25);text-align:center;font-size:11.5px;line-height:1.6;color:#6b7686">Website created by <b>Marra, Hugo</b> &middot; Supply Chain &middot; CD Paulínia &middot; AutoZone Brasil</footer>
 </div>
 
 <div class="tooltip" id="tooltip"></div>
@@ -972,6 +983,28 @@ function renderTablesTv(rows){
 const BR_LABEL_OFF = {RJ:[34,16], SC:[3,-7]};
 const BR_LABEL_OUT = {RJ:1};
 let TV_UF = null, ST_IDX = 0, ST_TIMER = null;
+// zoom do mapa: a caixa de visão anda até o estado em destaque
+const MAP_FULL = [0,0,613,639];
+let MAP_VB = MAP_FULL.slice(), MAP_ANIM = null;
+function setMapVB(v){ const svg = $('#brMap'); svg.setAttribute('viewBox', v.map(x=>x.toFixed(2)).join(' ')); svg.style.setProperty('--k', (v[2]/MAP_FULL[2]).toFixed(3)); MAP_VB = v; }
+function mapTarget(bb){
+  const ar = MAP_FULL[3]/MAP_FULL[2];
+  let w = Math.max(bb.width*3.4, bb.height*3.4/ar, 330), h = w*ar;
+  if (w > MAP_FULL[2]) { w = MAP_FULL[2]; h = MAP_FULL[3]; }
+  let x = bb.x + bb.width/2 - w/2, y = bb.y + bb.height/2 - h/2;
+  x = Math.max(MAP_FULL[0], Math.min(x, MAP_FULL[2]-w)); y = Math.max(MAP_FULL[1], Math.min(y, MAP_FULL[3]-h));
+  return [x,y,w,h];
+}
+function zoomMapTo(bb){
+  const to = mapTarget(bb), from = MAP_VB.slice();
+  if (MAP_ANIM) cancelAnimationFrame(MAP_ANIM);
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { setMapVB(to); return; }
+  const t0 = performance.now(), D = 1400;
+  const ease = t => t<.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
+  const step = now => { const t = Math.min(1,(now-t0)/D), e = ease(t);
+    setMapVB(from.map((a,i)=>a+(to[i]-a)*e)); if (t<1) MAP_ANIM = requestAnimationFrame(step); };
+  MAP_ANIM = requestAnimationFrame(step);
+}
 function ufOrder(rows){
   const by = ufBuckets(rows);
   return Array.from(by.values()).sort((a,b)=>a.ontime/a.total - b.ontime/b.total).map(b=>b.uf);
@@ -982,13 +1015,13 @@ function renderMapTv(rows){
   const selB = by.get(TV_UF);
   $('#mapSub').textContent = `${state.fy} · Brasil ${fmtPct1(k.otd)} em ${fmtInt(k.total)} entregas · estado ${order.indexOf(TV_UF)+1} de ${order.length}`;
   // mapa do Brasil inteiro
-  const svg = $('#brMap'); clear(svg); svg.setAttribute('viewBox','0 0 613 639');
+  const svg = $('#brMap'); clear(svg); setMapVB(MAP_VB);
   const g = mkel('g', {}, svg), lab = mkel('g', {}, svg), keys = Object.keys(BR_STATES), paths = {};
   keys.forEach(u => {
     const b = by.get(u), has = !!(b && b.total), sel = (u === TV_UF);
-    const p = mkel('path', {d: BR_STATES[u].d, class:'ufpath' + (has ? ' has' : '') + (sel ? ' sel' : '')}, g);
-    p.style.fill = has ? otdColor(b.ontime/b.total) : 'var(--surface-2)';
-    p.style.opacity = has ? (sel ? 1 : 0.42) : 0.9;
+    const p = mkel('path', {d: BR_STATES[u].d, class:'ufpath' + (has ? ' has' : ' nodata') + (sel ? ' sel' : '')}, g);
+    p.style.fill = has ? otdColor(b.ontime/b.total) : '';
+    p.style.opacity = has ? (sel ? 1 : 0.72) : 1;
     p.style.cursor = 'default'; paths[u] = p;
   });
   keys.forEach(u => {
@@ -1001,6 +1034,7 @@ function renderMapTv(rows){
     const v = mkel('tspan', {class:'v', x:cx, dy:'1.25em'}, t); v.textContent = fmtPct1(b.ontime/b.total);
   });
   g.appendChild(paths[TV_UF]);   // estado em destaque por cima dos vizinhos
+  zoomMapTo(paths[TV_UF].getBBox());
   // parte de cima: indicador e periodos do estado em destaque
   const rowsU = rows.filter(r => r.uf === TV_UF), nm = BR_STATES[TV_UF].n;
   const ku = kpis(rowsU);
@@ -1024,7 +1058,7 @@ function renderMapTv(rows){
 function startStateCycle(){
   clearInterval(ST_TIMER); if (!CUR_ROWS) return;
   const order = ufOrder(CUR_ROWS); if (!order.length) return;
-  ST_IDX = 0; TV_UF = order[0]; renderMapTv(CUR_ROWS);
+  ST_IDX = 0; TV_UF = order[0]; setMapVB(MAP_FULL.slice()); renderMapTv(CUR_ROWS);
   ST_TIMER = setInterval(() => { ST_IDX = (ST_IDX + 1) % order.length; TV_UF = order[ST_IDX]; renderMapTv(CUR_ROWS); }, SLIDE_MS / order.length);
 }
 
@@ -1035,7 +1069,7 @@ let cur = 0, timer = null;
 function redraw(){ if (CUR_ROWS){ renderWeeklyTv(CUR_ROWS); renderReasonsTv(CUR_ROWS); renderMapTv(CUR_ROWS); } }
 function fitTv(){
   const wrap = $('#wrap'), root = document.documentElement; const w = window.innerWidth;
-  const avail = Math.min(window.innerHeight, root.clientHeight || 99999) - 64;
+  const avail = Math.min(window.innerHeight, root.clientHeight || 99999);
   if (w < 900){
     wrap.classList.remove('tv-fit'); root.classList.remove('tvlock');
     wrap.style.zoom = ''; wrap.style.width = ''; wrap.style.height = ''; redraw(); return;
