@@ -282,6 +282,7 @@
   .statbig{display:flex; flex-direction:column; gap:12px;}
   .stat{background:var(--surface-2); border-radius:10px; padding:14px 16px;}
   .stat .n{font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:44px; line-height:1.05; color:var(--late);}
+  .stat .n.ok{color:var(--ontime);}
   .stat .t{font-size:13.5px; color:var(--ink-2); margin-top:4px;}
   .s4 .drivertable{font-size:14px;} .s4 .drivertable th{font-size:11px;} .s4 .drivertable td{padding:7px 8px;}
   .tvbar{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:12px; font-size:12px; color:var(--ink-muted);}
@@ -309,17 +310,19 @@
   .tv-fit .s5 .drivertable th{font-size:11px; padding:5px 10px;}
   .s5 .ufbadge{width:32px; height:22px; font-size:12px;}
   .s5 .drivertable tbody tr{transition:background .25s;}
-  #brMap .uflab .u{font-size:16px;} #brMap .uflab .v{font-size:15px;}
   #brMap .ufpath{vector-effect:non-scaling-stroke; stroke:#0a0a0a; stroke-width:1.2;}
   #brMap .ufpath.nodata{fill:#343941 !important; stroke:#59606b; stroke-width:.8;}
   #brMap .ufpath.sel{stroke:var(--accent); stroke-width:3.5; filter:drop-shadow(0 0 6px rgba(255,120,0,.55));}
-  #brMap .uflab .u{font-size:calc(16px * var(--k,1));} #brMap .uflab .v{font-size:calc(15px * var(--k,1));}
-  #brMap .uflab{paint-order:stroke; stroke:rgba(0,0,0,.55); stroke-width:calc(3px * var(--k,1)); stroke-linejoin:round;}
+  #brMap .uflab .u{font-size:calc(16px * var(--ls,1));} #brMap .uflab .v{font-size:calc(15px * var(--ls,1));}
+  #brMap .uflab{paint-order:stroke; stroke:rgba(0,0,0,.55); stroke-width:calc(3px * var(--ls,1)); stroke-linejoin:round;}
   .s5 .mapcard{background:radial-gradient(120% 90% at 50% 45%, #262a31 0%, #171a1f 60%, var(--surface) 100%);}
   .s5 .legend{align-items:center;} .s5 .mapcredit{margin-left:auto; font-size:11px; color:var(--ink-muted);}
   .s5 .mapbox{overflow:hidden; border-radius:8px;} #brMap{overflow:hidden !important;}
   .wrap.tv-fit{box-sizing:border-box;}
   .tv-fit .s5 .drivertable td{padding:2px 10px;}
+  #brMap .uflab{transition:opacity .35s;}
+  #brMap.zoomed .uflab.other{opacity:0;}
+  #brMap.zoomed .ufpath:not(.sel){opacity:.16 !important;}
   .chartbox{width:100%; height:260px; position:relative;}
   .card.col{display:flex; flex-direction:column; min-height:0;}
   .tv-fit .slide.active{display:flex; flex-direction:column; flex:1; min-height:0;}
@@ -904,6 +907,16 @@ function drawReasons(rows, svgSel, boxSel, newSet){
   svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const all = reasonBuckets(rows);
   const totalLate = all.reduce((a,b)=>a+b.count,0);
+  if (!totalLate){
+    const cx = W/2, cy = H/2, fs0 = Math.max(14, Math.min(24, W/22));
+    const r = Math.max(26, Math.min(48, H/6));
+    mkel('circle', {cx, cy:cy-r*1.2, r, fill:'var(--ontime-soft)', stroke:'var(--ontime)', 'stroke-width':2.5}, svg);
+    mkel('path', {d:`M${cx-r*0.45},${cy-r*1.2} L${cx-r*0.1},${cy-r*1.2+r*0.35} L${cx+r*0.5},${cy-r*1.2-r*0.35}`, fill:'none', stroke:'var(--ontime)', 'stroke-width':Math.max(4,r*0.14), 'stroke-linecap':'round', 'stroke-linejoin':'round'}, svg);
+    mkel('text', {x:cx, y:cy+r*0.55, 'text-anchor':'middle', fill:'var(--ontime)', style:`font-size:${fs0*1.25}px; font-weight:800; font-family:Archivo,sans-serif`}, svg).textContent = 'Sem atrasos no período';
+    const ln = [`Todas as ${fmtInt(rows.length)} entregas foram realizadas no prazo.`];
+    ln.forEach((t,i) => mkel('text', {x:cx, y:cy+r*0.55+fs0*1.5*(i+1), 'text-anchor':'middle', fill:'var(--ink-2)', style:`font-size:${fs0*0.8}px`}, svg).textContent = t);
+    return 0;
+  }
   const top = all.slice(0,7).map(b => ({label: REASON_SHORT[b.reason] || b.reason, count:b.count, isNew: !!(newSet && newSet.has(b.reason))}));
   const rest = all.slice(7);
   if (rest.length) top.push({label:`Outros (${rest.length} motivos)`, count: rest.reduce((a,b)=>a+b.count,0), isNew: !!(newSet && rest.some(b=>newSet.has(b.reason)))});
@@ -953,11 +966,16 @@ function fillStats(sel, rows, cap, scope){
   const nm = k => rb[k]?(REASON_SHORT[rb[k].reason]||rb[k].reason):'—';
   const col = $(sel); col.innerHTML = '';
   const c = document.createElement('div'); c.className = 'statcap'; c.textContent = cap; col.appendChild(c);
-  [
+  const none = late.length === 0;
+  (none ? [
+    ['0,0%', 'Sem atrasos nas rotas Sul da Carraro (PR, RS e SC)'],
+    ['0,0%', 'Sem atrasos por motivo informado pelas transportadoras'],
+    ['0', `atrasos em ${fmtInt(rows.length)} entregas no ${scope}`],
+  ] : [
     [fmtPct1(sul/n), `dos atrasos estão nas rotas Sul da Carraro (PR, RS e SC): ${fmtInt(sul)} de ${fmtInt(late.length)}`],
     [fmtPct1(t2/n), `vêm de dois motivos: ${nm(0)} e ${nm(1)} (${fmtInt(t2)} atrasos)`],
     [fmtInt(late.length), `atrasos em ${fmtInt(rows.length)} entregas no ${scope}`],
-  ].forEach(([v,t]) => { const d = document.createElement('div'); d.className = 'card stat'; d.innerHTML = `<div class="n">${v}</div><div class="t">${t}</div>`; col.appendChild(d); });
+  ]).forEach(([v,t]) => { const d = document.createElement('div'); d.className = 'card stat'; d.innerHTML = `<div class="n${none?' ok':''}">${v}</div><div class="t">${t}</div>`; col.appendChild(d); });
 }
 function renderTablesTv(rows){
   $('#weekTableSub').textContent = `Todas as semanas do ${state.fy}`;
@@ -993,28 +1011,7 @@ function renderTablesTv(rows){
 const BR_LABEL_OFF = {RJ:[34,16], SC:[3,-7]};
 const BR_LABEL_OUT = {RJ:1};
 let TV_UF = null, ST_IDX = 0, ST_TIMER = null;
-// zoom do mapa: a caixa de visão anda até o estado em destaque
-const MAP_FULL = [0,0,613,639];
-let MAP_VB = MAP_FULL.slice(), MAP_ANIM = null;
-function setMapVB(v){ const svg = $('#brMap'); svg.setAttribute('viewBox', v.map(x=>x.toFixed(2)).join(' ')); svg.style.setProperty('--k', (v[2]/MAP_FULL[2]).toFixed(3)); MAP_VB = v; }
-function mapTarget(bb){
-  const ar = MAP_FULL[3]/MAP_FULL[2];
-  let w = Math.max(bb.width*3.4, bb.height*3.4/ar, 330), h = w*ar;
-  if (w > MAP_FULL[2]) { w = MAP_FULL[2]; h = MAP_FULL[3]; }
-  let x = bb.x + bb.width/2 - w/2, y = bb.y + bb.height/2 - h/2;
-  x = Math.max(MAP_FULL[0], Math.min(x, MAP_FULL[2]-w)); y = Math.max(MAP_FULL[1], Math.min(y, MAP_FULL[3]-h));
-  return [x,y,w,h];
-}
-function zoomMapTo(bb){
-  const to = mapTarget(bb), from = MAP_VB.slice();
-  if (MAP_ANIM) cancelAnimationFrame(MAP_ANIM);
-  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { setMapVB(to); return; }
-  const t0 = performance.now(), D = 1400;
-  const ease = t => t<.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
-  const step = now => { const t = Math.min(1,(now-t0)/D), e = ease(t);
-    setMapVB(from.map((a,i)=>a+(to[i]-a)*e)); if (t<1) MAP_ANIM = requestAnimationFrame(step); };
-  MAP_ANIM = requestAnimationFrame(step);
-}
+let MAP_VB = [0,0,613,639], MAP_FULL_W = 613, ZOOM_TOK = 0, ST_TOKEN = 0;
 function ufOrder(rows){
   const by = ufBuckets(rows);
   return Array.from(by.values()).sort((a,b)=>a.ontime/a.total - b.ontime/b.total).map(b=>b.uf);
@@ -1025,7 +1022,7 @@ function renderMapTv(rows){
   const selB = by.get(TV_UF);
   $('#mapSub').textContent = `${state.fy} · Brasil ${fmtPct1(k.otd)} em ${fmtInt(k.total)} entregas · estado ${order.indexOf(TV_UF)+1} de ${order.length}`;
   // mapa do Brasil inteiro
-  const svg = $('#brMap'); clear(svg); setMapVB(MAP_VB);
+  const svg = $('#brMap'); clear(svg); svg.setAttribute('viewBox', MAP_VB.join(' ')); svg.style.setProperty('--ls', String(MAP_VB[2]/MAP_FULL_W));
   const g = mkel('g', {}, svg), lab = mkel('g', {}, svg), keys = Object.keys(BR_STATES), paths = {};
   keys.forEach(u => {
     const b = by.get(u), has = !!(b && b.total), sel = (u === TV_UF);
@@ -1038,13 +1035,12 @@ function renderMapTv(rows){
     const b = by.get(u); if (!(b && b.total)) return;
     const bb = paths[u].getBBox(), off = BR_LABEL_OFF[u] || [0,0];
     const cx = bb.x + bb.width/2 + off[0], cy = bb.y + bb.height/2 + off[1];
-    const t = mkel('text', {class:'uflab', x:cx, y:cy}, lab);
+    const t = mkel('text', {class:'uflab' + (u === TV_UF ? '' : ' other'), x:cx, y:cy}, lab);
     t.style.fill = (BR_LABEL_OUT[u] || b.ontime/b.total < WARN_THRESHOLD || u !== TV_UF) ? '#fff' : '#101010';
     const a = mkel('tspan', {class:'u', x:cx, dy:'-0.15em'}, t); a.textContent = u;
     const v = mkel('tspan', {class:'v', x:cx, dy:'1.25em'}, t); v.textContent = fmtPct1(b.ontime/b.total);
   });
   g.appendChild(paths[TV_UF]);   // estado em destaque por cima dos vizinhos
-  zoomMapTo(paths[TV_UF].getBBox());
   // parte de cima: indicador e periodos do estado em destaque
   const rowsU = rows.filter(r => r.uf === TV_UF), nm = BR_STATES[TV_UF].n;
   const ku = kpis(rowsU);
@@ -1069,31 +1065,64 @@ function renderMapTv(rows){
   // periodos do estado: percorre da esquerda ate o PD mais recente
   autoScroll($('#periodTilesUf'), 'x', 500, 3500);
 }
-// 30 s no total para percorrer todos os estados, um a um
+// Slide do mapa: abre com o Brasil todo; para cada estado, zoom ate so o desenho dele, volta ao Brasil todo, e assim por diante.
+// Termina com o mapa inteiro e so entao troca de slide.
+const MAP_T = {intro:3000, zin:1500, hold:5500, zout:1500, gap:1000, outro:3000};
+function mapCycleMs(rows){ const n = ufOrder(rows).length; return MAP_T.intro + n*(MAP_T.zin+MAP_T.hold+MAP_T.zout+MAP_T.gap) + MAP_T.outro; }
+function vbFit(cx, cy, w, h, aspect){ if (w/h < aspect) w = h*aspect; else h = w/aspect; return [cx-w/2, cy-h/2, w, h]; }
+function mapAspect(){ const s = $('#brMap'); return (s && s.clientWidth && s.clientHeight) ? s.clientWidth/s.clientHeight : 613/639; }
+function mapFullVb(){ return vbFit(306.5, 319.5, 613, 639, mapAspect()); }
+function mapStateVb(){
+  const el = $('#brMap .ufpath.sel'); if (!el) return mapFullVb();
+  const bb = el.getBBox();
+  return vbFit(bb.x+bb.width/2, bb.y+bb.height/2, bb.width*1.35, bb.height*1.35, mapAspect());
+}
+function animVb(to, ms){
+  const svg = $('#brMap'), from = MAP_VB.slice(), tok = ++ZOOM_TOK, t0 = performance.now();
+  (function step(now){
+    if (tok !== ZOOM_TOK) return;
+    const p = Math.min(1, (now - t0) / ms), e = p < .5 ? 2*p*p : 1 - Math.pow(-2*p+2, 2)/2;
+    MAP_VB = from.map((v,i) => v + (to[i]-v)*e);
+    svg.setAttribute('viewBox', MAP_VB.join(' '));
+    const ls = MAP_VB[2]/MAP_FULL_W; svg.style.setProperty('--ls', String(ls));
+    svg.classList.toggle('zoomed', ls < 0.85);
+    if (p < 1) requestAnimationFrame(step);
+  })(t0);
+}
+function stopStateCycle(){ ST_TOKEN++; ZOOM_TOK++; if (ST_TIMER) ST_TIMER.forEach(clearTimeout); ST_TIMER = null; }
 function startStateCycle(){
-  clearInterval(ST_TIMER); if (!CUR_ROWS) return;
+  stopStateCycle(); if (!CUR_ROWS) return;
   const order = ufOrder(CUR_ROWS); if (!order.length) return;
-  ST_IDX = 0; TV_UF = order[0]; setMapVB(MAP_FULL.slice()); renderMapTv(CUR_ROWS);
-  ST_TIMER = setInterval(() => { ST_IDX = (ST_IDX + 1) % order.length; TV_UF = order[ST_IDX]; renderMapTv(CUR_ROWS); }, SLIDE_MS / order.length);
+  const tok = ST_TOKEN, T = MAP_T, per = T.zin+T.hold+T.zout+T.gap, timers = [];
+  const at = (ms, fn) => timers.push(setTimeout(() => { if (tok === ST_TOKEN) fn(); }, ms));
+  ST_TIMER = timers;
+  const full = mapFullVb(); MAP_FULL_W = full[2]; MAP_VB = full.slice();
+  $('#brMap').classList.remove('zoomed');
+  TV_UF = order[0]; renderMapTv(CUR_ROWS);
+  order.forEach((u, i) => {
+    const t = T.intro + i*per;
+    at(t, () => { TV_UF = u; renderMapTv(CUR_ROWS); animVb(mapStateVb(), T.zin); });
+    at(t + T.zin + T.hold, () => animVb(mapFullVb(), T.zout));
+  });
 }
 
 /* ----- slides ----- */
 const SLIDES = ['Números do FY27','Evolução do OTD','Por que atrasamos','Detalhe','OTD por estado'];
 const SLIDE_DUR = [30000, 30000, 30000, 50000, 70000];   // slides 4 e 5 ficam mais tempo
 let SLIDE_MS = SLIDE_DUR[0];
-function autoScroll(el, axis, delay, dur){
+function autoScroll(el, axis, delay, dur, rev){
   if (!el) return;
   const prop = axis === 'x' ? 'scrollLeft' : 'scrollTop';
   el._tok = (el._tok || 0) + 1; const tok = el._tok;
-  el[prop] = 0;
   const max = axis === 'x' ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+  el[prop] = rev ? Math.max(0, max) : 0;
   if (max <= 2) return;
   setTimeout(() => {
     const t0 = performance.now();
     (function step(now){
       if (el._tok !== tok) return;
       const p = Math.min(1, (now - t0) / dur);
-      el[prop] = max * p;
+      el[prop] = rev ? max * (1 - p) : max * p;
       if (p < 1) requestAnimationFrame(step);
     })(t0);
   }, delay);
@@ -1117,15 +1146,15 @@ function fitTv(){
 function show(i){
   cur = (i + SLIDES.length) % SLIDES.length;
   $$('.slide').forEach((el,j)=>el.classList.toggle('active', j===cur));
-  SLIDE_MS = SLIDE_DUR[cur];
+  SLIDE_MS = (cur === 4 && CUR_ROWS) ? mapCycleMs(CUR_ROWS) : SLIDE_DUR[cur];
   redraw();
-  if (cur === 3){ autoScroll($('#weekBox'),'y',5000,SLIDE_MS-14000); autoScroll($('#pdBox'),'y',5000,SLIDE_MS-14000); }
+  if (cur === 3){ autoScroll($('#weekBox'),'y',2000,20000,true); autoScroll($('#pdBox'),'y',2000,20000); }   // semanas: de baixo p/ cima, termina na mais recente; PDs: de cima p/ baixo, termina no PD atual; depois fica parado
   $$('#dots button').forEach((b,j)=>b.classList.toggle('on', j===cur));
   $('#slideCount').textContent = `${cur+1} / ${SLIDES.length}`;
   const bar = $('#progBar'); bar.classList.remove('run'); bar.style.setProperty('--dur', SLIDE_MS+'ms');
   void bar.offsetWidth; bar.classList.add('run');
   clearTimeout(timer); timer = setTimeout(()=>show(cur+1), SLIDE_MS);
-  clearInterval(ST_TIMER); if (cur === 4) startStateCycle();
+  stopStateCycle(); if (cur === 4) startStateCycle();
 }
 function initSlides(){
   const d = $('#dots');
