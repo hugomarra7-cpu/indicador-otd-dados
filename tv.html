@@ -317,7 +317,6 @@
   #brMap .uflab{paint-order:stroke; stroke:rgba(0,0,0,.55); stroke-width:calc(3px * var(--k,1)); stroke-linejoin:round;}
   .s5 .mapcard{background:radial-gradient(120% 90% at 50% 45%, #262a31 0%, #171a1f 60%, var(--surface) 100%);}
   .s5 .legend{align-items:center;} .s5 .mapcredit{margin-left:auto; font-size:11px; color:var(--ink-muted);}
-  .tv-fit .s5 .tfill{overflow:hidden;}
   .s5 .mapbox{overflow:hidden; border-radius:8px;} #brMap{overflow:hidden !important;}
   .wrap.tv-fit{box-sizing:border-box;}
   .tv-fit .s5 .drivertable td{padding:2px 10px;}
@@ -333,11 +332,17 @@
   .tv-fit #statCol, .tv-fit #statCol2{display:flex; flex-direction:column;}
   .tv-fit #statCol .stat, .tv-fit #statCol2 .stat{flex:1; display:flex; flex-direction:column; justify-content:center;}
   .tv-fit .s1 .kpis{margin-bottom:12px;}
-  .tfill{flex:1; min-height:0;}
+  .tfill{flex:1; min-height:0; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--border-strong) transparent;}
+  .tfill::-webkit-scrollbar, .s5 .tiles::-webkit-scrollbar{width:10px; height:10px;}
+  .tfill::-webkit-scrollbar-thumb, .s5 .tiles::-webkit-scrollbar-thumb{background:var(--border-strong); border-radius:6px;}
+  .tfill::-webkit-scrollbar-track, .s5 .tiles::-webkit-scrollbar-track{background:rgba(128,128,128,.12); border-radius:6px;}
+  .tfill thead th{position:sticky; top:0; background:var(--surface); z-index:1;}
+  .s5 .tiles{overflow-x:auto; overflow-y:hidden; justify-content:flex-start; gap:16px; padding-bottom:8px;}
+  .s5 .tile{flex:none;}
   .tv-fit .s4 .tvgrid-4 > .card:nth-child(2) .drivertable td{padding:15px 10px; font-size:16px;}
   .tv-fit .s4 .tvgrid-4 > .card:nth-child(2) .drivertable th{font-size:12px;}
   .tv-fit .s4 .tvgrid-4 > .card:nth-child(2) h2{font-size:19px;}
-  .tv-fit .tfill .drivertable{height:100%;}
+  .tv-fit .tfill .drivertable{height:auto;}
   .s2 .axis-label, .s2 .bar-val{font-size:13px;}
   .s3 .cat-label{font-size:inherit;}
   @media (max-width:899px){
@@ -415,7 +420,7 @@
       <div class="card col">
         <h2>OTD por semana</h2>
         <div class="cardsub" id="weekTableSub"></div>
-        <div class="tfill"><table class="drivertable"><thead><tr><th>Semana</th><th>Período</th><th class="num">Entregas</th><th class="num">Atrasos</th><th class="num">% OTD</th></tr></thead><tbody id="weekTableBody"></tbody></table></div>
+        <div class="tfill" id="weekBox"><table class="drivertable"><thead><tr><th>Semana</th><th>Período</th><th class="num">Entregas</th><th class="num">Atrasos</th><th class="num">% OTD</th></tr></thead><tbody id="weekTableBody"></tbody></table></div>
       </div>
       <div class="card col">
         <h2>Consolidado por transportadora</h2>
@@ -423,7 +428,7 @@
         <table class="drivertable"><thead><tr><th>Transportadora</th><th class="num">Entregas</th><th class="num">Atrasos</th><th class="num">% OTD</th></tr></thead><tbody id="carrierTableBody"></tbody></table>
         <h2 style="margin-top:18px;">OTD por período fiscal</h2>
         <div class="cardsub" id="pdTableSub"></div>
-        <table class="drivertable"><thead><tr><th>Período</th><th class="num">Carraro</th><th class="num">Trombeli</th><th class="num">Total</th></tr></thead><tbody id="pdTableBody"></tbody></table>
+        <div class="tfill" id="pdBox"><table class="drivertable"><thead><tr><th>Período</th><th class="num">Carraro</th><th class="num">Trombeli</th><th class="num">Total</th></tr></thead><tbody id="pdTableBody"></tbody></table></div>
       </div>
     </div>
   </section>
@@ -458,7 +463,7 @@
         </div>
         <div class="card col s5table">
           <h2>Ranking por estado</h2>
-          <div class="tfill"><table class="drivertable"><thead><tr><th>Estado</th><th class="num">Entregas</th><th class="num">Atrasos</th><th class="num">% OTD</th></tr></thead><tbody id="ufTableBody"></tbody></table></div>
+          <div class="tfill" id="ufBox"><table class="drivertable"><thead><tr><th>Estado</th><th class="num">Entregas</th><th class="num">Atrasos</th><th class="num">% OTD</th></tr></thead><tbody id="ufTableBody"></tbody></table></div>
         </div>
       </div>
     </div>
@@ -806,21 +811,26 @@ function ufBuckets(rows){
   rows.forEach(r => { const b = map.get(r.uf) || {uf:r.uf, total:0, ontime:0}; b.total++; b.ontime += r.ot; map.set(r.uf, b); });
   return map;
 }
+function pdColor(total, ontime){
+  if (!total) return 'var(--ink-muted)';
+  if (ontime === total) return 'var(--ontime)';                 // sem atraso
+  return (ontime/total >= TARGET) ? 'var(--warn)' : 'var(--late)'; // com atraso: na meta = amarelo, fora = vermelho
+}
 function renderPeriodTilesUf(rows){
-  $('#periodSubUf').innerHTML = `${state.fy} &middot; períodos de 4 semanas &middot; meta de ${fmtPct(TARGET)}`;
+  $('#periodSubUf').innerHTML = `${state.fy} &middot; meta de ${fmtPct(TARGET)} &middot; verde sem atraso, amarelo com atraso na meta, vermelho fora da meta`;
   const wrap = $('#periodTilesUf'); wrap.innerHTML = '';
   periodBuckets(rows).forEach(b => {
-    const pct = b.total ? b.ontime/b.total : 0;
+    const pct = b.total ? b.ontime/b.total : 0, col = pdColor(b.total, b.ontime);
     const car = CARRIERS.map(c => {
       const rr = rows.filter(r => r.fp === b.fp && r.cr === c.id);
       if (!rr.length) return '';
-      const p = rr.reduce((a,r)=>a+r.ot,0)/rr.length;
-      return `<div class="pcar"><span class="dot" style="background:${c.colorHex}"></span>${c.name.slice(0,3)} <b style="color:${otdColor(p)}">${fmtPct1(p)}</b></div>`;
+      const on = rr.reduce((a,r)=>a+r.ot,0), p = on/rr.length;
+      return `<div class="pcar"><span class="dot" style="background:${c.colorHex}"></span>${c.name.slice(0,3)} <b style="color:${pdColor(rr.length,on)}">${fmtPct1(p)}</b></div>`;
     }).join('');
     const tile = document.createElement('div'); tile.className = 'tile';
     tile.innerHTML = `
-      <div class="plabels"><span class="v1" style="color:${otdColor(pct)}">${fmtPct1(pct)}</span><span class="v2">${fmtPct1(TARGET)}</span></div>
-      <div class="tv"><div class="sq" style="background:${otdColor(pct)}"></div><div class="sq" style="background:var(--surface-2); border:1.5px dashed var(--ink)"></div></div>
+      <div class="plabels"><span class="v1" style="color:${col}">${fmtPct1(pct)}</span><span class="v2">${fmtPct1(TARGET)}</span></div>
+      <div class="tv"><div class="sq" style="background:${col}"></div><div class="sq" style="background:var(--surface-2); border:1.5px dashed var(--ink)"></div></div>
       <div class="pname">${pdTag(b.fp)}</div>${car}`;
     wrap.appendChild(tile);
   });
@@ -1053,6 +1063,11 @@ function renderMapTv(rows){
       <td class="num"><span class="otdbar"><i style="width:${(o*100).toFixed(0)}%; background:${otdColor(o)}"></i></span><span class="pill ${cls}">${fmtPct1(o)}</span></td>`;
     body.appendChild(tr);
   });
+  // rolagem: mantem o estado em destaque no meio da lista
+  const ub = $('#ufBox'), act = body.querySelector('.uf-active');
+  if (ub && act) ub.scrollTo({top: Math.max(0, act.offsetTop - ub.clientHeight/2 + act.offsetHeight/2), behavior:'smooth'});
+  // periodos do estado: percorre da esquerda ate o PD mais recente
+  autoScroll($('#periodTilesUf'), 'x', 500, 3500);
 }
 // 30 s no total para percorrer todos os estados, um a um
 function startStateCycle(){
@@ -1064,7 +1079,25 @@ function startStateCycle(){
 
 /* ----- slides ----- */
 const SLIDES = ['Números do FY27','Evolução do OTD','Por que atrasamos','Detalhe','OTD por estado'];
-const SLIDE_MS = 30000;
+const SLIDE_DUR = [30000, 30000, 30000, 50000, 70000];   // slides 4 e 5 ficam mais tempo
+let SLIDE_MS = SLIDE_DUR[0];
+function autoScroll(el, axis, delay, dur){
+  if (!el) return;
+  const prop = axis === 'x' ? 'scrollLeft' : 'scrollTop';
+  el._tok = (el._tok || 0) + 1; const tok = el._tok;
+  el[prop] = 0;
+  const max = axis === 'x' ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+  if (max <= 2) return;
+  setTimeout(() => {
+    const t0 = performance.now();
+    (function step(now){
+      if (el._tok !== tok) return;
+      const p = Math.min(1, (now - t0) / dur);
+      el[prop] = max * p;
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+  }, delay);
+}
 let cur = 0, timer = null;
 function redraw(){ if (CUR_ROWS){ renderWeeklyTv(CUR_ROWS); renderReasonsTv(CUR_ROWS); renderMapTv(CUR_ROWS); } }
 function fitTv(){
@@ -1084,7 +1117,9 @@ function fitTv(){
 function show(i){
   cur = (i + SLIDES.length) % SLIDES.length;
   $$('.slide').forEach((el,j)=>el.classList.toggle('active', j===cur));
+  SLIDE_MS = SLIDE_DUR[cur];
   redraw();
+  if (cur === 3){ autoScroll($('#weekBox'),'y',5000,SLIDE_MS-14000); autoScroll($('#pdBox'),'y',5000,SLIDE_MS-14000); }
   $$('#dots button').forEach((b,j)=>b.classList.toggle('on', j===cur));
   $('#slideCount').textContent = `${cur+1} / ${SLIDES.length}`;
   const bar = $('#progBar'); bar.classList.remove('run'); bar.style.setProperty('--dur', SLIDE_MS+'ms');
